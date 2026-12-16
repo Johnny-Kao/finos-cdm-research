@@ -1,0 +1,68 @@
+name: CDM-01 staging T3
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-regression:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      MAVEN_OPTS: -Xmx5g -XX:+UseG1GC
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: Johnny-Kao/common-domain-model
+          ref: 70c18e6656c602120accde146dea9064bc60b53d
+          fetch-depth: 3
+          persist-credentials: false
+      - name: Verify exact staging HEAD and clean contribution
+        run: |
+          test "$(git rev-parse HEAD)" = 70c18e6656c602120accde146dea9064bc60b53d
+          test "$(git rev-parse HEAD~2)" = c1864bdd1c8a55d781c5b33381590e9488f4aa7e
+          git diff --check HEAD~2 HEAD
+          git diff --stat HEAD~2 HEAD
+          test "$(git diff --name-only HEAD~2 HEAD | wc -l | tr -d ' ')" = 2
+          test -z "$(git status --porcelain)"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Native Maven package and regression
+        run: mvn -B clean package
+      - name: Verify native tests and report totals
+        run: |
+          python - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET
+          reports = list(pathlib.Path(".").glob("**/target/surefire-reports/TEST-*.xml"))
+          assert reports, "No test reports"
+          rounding = [p for p in reports if p.name.endswith("RoundToNearestTest.xml")]
+          assert len(rounding) == 1
+          cases = ET.parse(rounding[0]).getroot().findall("testcase")
+          assert len(cases) == 3
+          assert any(c.attrib["name"] == "shouldRoundNonTerminatingQuotients" for c in cases)
+          assert all(not any(e.tag in ("error", "failure", "skipped") for e in c) for c in cases)
+          totals = dict.fromkeys(("tests","failures","errors","skipped"), 0)
+          for p in reports:
+              suite = ET.parse(p).getroot()
+              for key in totals:
+                  totals[key] += int(suite.attrib.get(key, 0))
+          assert totals["failures"] == totals["errors"] == 0, totals
+          print(totals)
+          PY
+      - name: Archive native reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: staging-native-reports-${{ matrix.os }}
+          path: '**/target/surefire-reports/TEST-*.xml'
+          retention-days: 7
+          if-no-files-found: warn
