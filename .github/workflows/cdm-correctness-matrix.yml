@@ -46,8 +46,9 @@ jobs:
           import os
           import urllib.request
           sha = os.environ["GITHUB_SHA"]
-          url = f"https://raw.githubusercontent.com/Johnny-Kao/finos-cdm-research/{sha}/scripts/cdm_correctness_matrix.py"
-          urllib.request.urlretrieve(url, "cdm_correctness_matrix.py")
+          base = f"https://raw.githubusercontent.com/Johnny-Kao/finos-cdm-research/{sha}"
+          urllib.request.urlretrieve(base + "/scripts/cdm_correctness_matrix.py", "cdm_correctness_matrix.py")
+          urllib.request.urlretrieve(base + "/tests/CorrectnessCandidateRegressionTest.java", "CorrectnessCandidateRegressionTest.java")
           PY
 
       - name: Verify pinned upstream commit
@@ -63,6 +64,16 @@ jobs:
 
       - name: Run authoritative Maven test suite
         run: mvn -B -pl rosetta-source -am test
+
+      - name: Install focused research tests
+        run: |
+          mkdir -p rosetta-source/src/test/java/research
+          cp CorrectnessCandidateRegressionTest.java rosetta-source/src/test/java/research/
+
+      - name: Run focused generated-function tests
+        run: |
+          mvn -B -pl rosetta-source -am -Dtest=research.CorrectnessCandidateRegressionTest -Dsurefire.failIfNoSpecifiedTests=false test
+          echo PASS > cdm-focused-tests.result
 
       - name: Run correctness probes
         run: python cdm_correctness_matrix.py .
