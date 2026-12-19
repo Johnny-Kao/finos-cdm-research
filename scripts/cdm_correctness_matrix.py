@@ -180,7 +180,11 @@ else:
         "Recheck the current implementation.")
 
 n02 = "catch (ArithmeticException" in vector_impl and ("continue" in vector_impl or "return" in vector_impl)
-if n02:
+if n02 and focused_runtime_tests_passed:
+    add("N02 Vector arithmetic failure handling", "CONFIRMED_GENERATED_RUNTIME_BEHAVIOR",
+        "The generated runtime test triggered division by zero; VectorOperationImpl logged the ArithmeticException and returned an empty vector instead of propagating the failure.",
+        "Decide the intended public contract, then add a failing contract test before changing this behavior.")
+elif n02:
     add("N02 Vector arithmetic failure handling", "CONFIRMED_SOURCE_BEHAVIOR",
         "VectorOperationImpl catches ArithmeticException instead of propagating it. Current production reachability remains unverified.",
         "Add a direct throwing-input test before considering a behavior-changing patch.")
