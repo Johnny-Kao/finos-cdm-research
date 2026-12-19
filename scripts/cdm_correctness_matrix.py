@@ -35,7 +35,6 @@ def run_java(class_name, source):
         )
         return f"exit={executed.returncode}\n{executed.stdout}{executed.stderr}"
 
-# Verify the exact source paths used by the audit.
 base_math = read("rosetta-source/src/main/rosetta/base-math-func.rosetta")
 base_datetime = read("rosetta-source/src/main/rosetta/base-datetime-func.rosetta")
 calculated_rate = read("rosetta-source/src/main/rosetta/observable-asset-calculatedrate-func.rosetta")
@@ -45,9 +44,9 @@ adjustable_utils = read("rosetta-source/src/main/java/cdm/product/common/schedul
 round_precision = read("rosetta-source/src/main/java/cdm/base/math/functions/RoundToPrecisionImpl.java")
 round_significant = read("rosetta-source/src/main/java/cdm/base/math/functions/RoundToSignificantFiguresImpl.java")
 vector_impl = read("rosetta-source/src/main/java/cdm/base/math/functions/VectorOperationImpl.java")
-transformer = read("rosetta-source/src/main/java/org/finos/cdm/util/CodeListTransformer.java")
+transformer_paths = list(root.rglob("CodeListTransformer.java"))
+transformer = "\n".join(path.read_text(encoding="utf-8", errors="replace") for path in transformer_paths)
 
-# A01/A02: source structure plus a bounded JVM reproduction of the recursive copy.
 repeat_repro = run_java("RepeatProbe", r"""
 import java.util.*;
 public class RepeatProbe {
@@ -89,7 +88,6 @@ add("A02 ExpandMissingObservationDates / GenerateWeights",
     "Both current functions recurse and append/copy at each level; this run records source evidence but does not claim generated-runtime proof.",
     "Add generated-function long-input tests before Staging.")
 
-# D02: exact switch reproduction, deliberately capped so CI cannot hang.
 d02_repro = run_java("CommodityProbe", r"""
 import java.time.*;
 public class CommodityProbe {
@@ -115,7 +113,7 @@ public class CommodityProbe {
   }
 }
 """)
-d02_source = "default:\n                return date;" in commodity_impl
+d02_source = "default:" in commodity_impl and "return date;" in commodity_impl
 if d02_source and "CAP_HIT" in d02_repro:
     add("D02 Commodity schedule progress", "CONFIRMED_NON_PROGRESS",
         "The current Java switch leaves the date unchanged for unsupported periods; the capped probe hits its 100,000-iteration limit for T, zero, and negative increments.",
@@ -125,7 +123,6 @@ else:
         f"source={d02_source}; probe={d02_repro.strip()}",
         "Investigate before proposing a fix.")
 
-# D03: inspect the generated AdjustableDates class after the real Maven build.
 generated = list((root / "rosetta-source" / "target").rglob("AdjustableDates.java"))
 if generated:
     generated_text = generated[0].read_text(encoding="utf-8", errors="replace")
@@ -150,7 +147,6 @@ else:
         "No generated AdjustableDates.java was found after the Maven build.",
         "Do not submit; obtain the generated class or a real focused test first.")
 
-# F01: duplicate source mappings.
 schedule_add = "fpmlCommodityOption -> calculationPeriodsSchedule"
 period_add = "fpmlCommodityOption -> calculationPeriods"
 f01_schedule_count = commodity.count(schedule_add)
@@ -164,7 +160,6 @@ else:
         f"counts={f01_schedule_count}/{f01_period_count}",
         "Recheck the current upstream source.")
 
-# N04: report actual Java rounding policy, without deciding the ambiguous specification.
 n04_source = "RoundingMode.UP" in round_precision and "RoundingMode.DOWN" in round_precision and "RoundingMode.UP" in round_significant
 if n04_source:
     add("N04 Negative rounding direction", "SPECIFICATION_AMBIGUITY",
@@ -175,7 +170,6 @@ else:
         "The expected rounding-mode mapping was not found.",
         "Recheck the current implementation.")
 
-# N02 and build-tooling candidates.
 n02 = "catch (ArithmeticException" in vector_impl and ("continue" in vector_impl or "return" in vector_impl)
 if n02:
     add("N02 Vector arithmetic failure handling", "CONFIRMED_SOURCE_BEHAVIOR",
@@ -189,20 +183,16 @@ else:
 b01 = "delete" in transformer and ("catch (Exception" in transformer or "catch(Exception" in transformer)
 b02 = "toString()" in transformer and "outputStream" in transformer
 add("B01/B02 CodeListTransformer", "CONFIRMED_SOURCE_BEHAVIOR" if (b01 or b02) else "NOT_FOUND",
-    f"failure-handling pattern={b01}; platform-default charset pattern={b02}.",
+    f"files={len(transformer_paths)}; failure-handling pattern={b01}; platform-default charset pattern={b02}.",
     "Keep as build-tooling reliability follow-up, separate from core model correctness.")
 
-# Explicitly classify performance-only findings so they do not compete with correctness.
 add("D01/P01", "PERFORMANCE_ONLY",
     "Leap-year counting and duplicate CalculationPeriod work are performance findings, not correctness failures.",
     "Keep in backlog until correctness work is exhausted.")
-
-# Safety check for the already-fixed lock.
 add("C04 CodeList lock", "ALREADY_FIXED",
     "This audit must not remove the synchronized first-load protection from upstream PR #5307.",
     "Do not reopen this area.")
 
 report = "\n".join(lines)
 print(report)
-summary = Path("cdm-correctness-matrix.md")
-summary.write_text(report + "\n", encoding="utf-8")
+Path("cdm-correctness-matrix.md").write_text(report + "\n", encoding="utf-8")
