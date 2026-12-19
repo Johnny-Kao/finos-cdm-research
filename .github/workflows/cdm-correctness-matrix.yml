@@ -1,0 +1,72 @@
+name: CDM correctness matrix
+
+on:
+  workflow_dispatch:
+    inputs:
+      upstream_sha:
+        description: "Exact FINOS CDM commit to test"
+        required: true
+        default: "b923bba2a3f4c83703a3597f6ee22d7c095ae6c6"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  correctness-matrix:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      MAVEN_OPTS: "-Xmx5g -XX:+UseG1GC"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout research harness
+        uses: actions/checkout@v4
+
+      - name: Checkout pinned upstream CDM
+        uses: actions/checkout@v4
+        with:
+          repository: finos/common-domain-model
+          ref: ${{ inputs.upstream_sha }}
+          path: cdm
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Verify pinned upstream commit
+        working-directory: cdm
+        run: test "$(git rev-parse HEAD)" = "${{ inputs.upstream_sha }}"
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+          cache-dependency-path: cdm/**/pom.xml
+
+      - name: Run authoritative Maven test suite
+        working-directory: cdm
+        run: mvn -B -pl rosetta-source -am test
+
+      - name: Run correctness probes
+        run: python scripts/cdm_correctness_matrix.py cdm
+
+      - name: Publish matrix report
+        if: always()
+        run: |
+          echo "## ${{ matrix.os }}" >> "${GITHUB_STEP_SUMMARY}"
+          cat cdm-correctness-matrix.md >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Upload matrix report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cdm-correctness-matrix-${{ matrix.os }}
+          path: cdm-correctness-matrix.md
+          if-no-files-found: error
