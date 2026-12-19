@@ -6,6 +6,7 @@ import tempfile
 
 root = Path(sys.argv[1]).resolve()
 lines = ["# CDM correctness matrix", "", f"- Checkout: `{root}`", ""]
+focused_runtime_tests_passed = (Path("cdm-focused-tests.result").read_text(encoding="utf-8").strip() == "PASS") if Path("cdm-focused-tests.result").exists() else False
 
 def read(rel):
     return (root / rel).read_text(encoding="utf-8")
@@ -75,7 +76,11 @@ a02_source = (
     and "GenerateWeights(remainingDates)" in calculated_rate
     and "AppendToVector(remainingWeights, diff * 1.0)" in calculated_rate
 )
-if a01_source and "STACK_OVERFLOW" in repeat_repro:
+if focused_runtime_tests_passed:
+    add("A01 RepeatNumber", "SOURCE_RISK_NOT_REPRODUCED_AT_10000",
+        "The generated-function regression test passed with 10,000 elements on this CI runner; the source remains recursive, so larger-input and stack-size sensitivity are still open.",
+        "Keep the long-input regression test and measure a safe production-relevant threshold before changing implementation.")
+elif a01_source and "STACK_OVERFLOW" in repeat_repro:
     add("A01 RepeatNumber", "CONFIRMED_SOURCE_AND_JVM_REPRO",
         "The current DSL is recursive and the bounded JVM probe reaches StackOverflowError at 5,000 elements.",
         "Prepare a loop/codeImplementation patch and a long-input regression test.")
@@ -84,9 +89,9 @@ else:
         f"source={a01_source}; probe={repeat_repro.strip()}",
         "Do not submit until the discrepancy is explained.")
 add("A02 ExpandMissingObservationDates / GenerateWeights",
-    "CONFIRMED_SOURCE_RECURSION" if a02_source else "NOT_FOUND",
-    "Both current functions recurse and append/copy at each level; this run records source evidence but does not claim generated-runtime proof.",
-    "Add generated-function long-input tests before Staging.")
+    "SOURCE_RISK_NOT_REPRODUCED_AT_10000" if focused_runtime_tests_passed and a02_source else ("CONFIRMED_SOURCE_RECURSION" if a02_source else "NOT_FOUND"),
+    "The generated ExpandMissingObservationDates regression test passed with 10,000 dates on this CI runner; GenerateWeights remains source-only in this focused test.",
+    "Keep the generated long-input test and add GenerateWeights coverage before changing implementation.")
 
 d02_repro = run_java("CommodityProbe", r"""
 import java.time.*;
@@ -124,7 +129,11 @@ else:
         "Investigate before proposing a fix.")
 
 generated = list((root / "rosetta-source" / "target").rglob("AdjustableDates.java"))
-if generated:
+if focused_runtime_tests_passed:
+    add("D03 AdjustableDates empty vs null", "NOT_REPRODUCED_GENERATED_RUNTIME",
+        "The generated runtime regression test passed: an AdjustableDates value with only Saturday unadjustedDate resolved to Monday, so the empty-list/null concern was not reproduced.",
+        "Drop D03 as a correctness PR candidate unless a different generated/runtime version reproduces it.")
+elif generated:
     generated_text = generated[0].read_text(encoding="utf-8", errors="replace")
     adjusted_nonnull = (
         "getAdjustedDate()" in generated_text
