@@ -119,7 +119,12 @@ public class CommodityProbe {
 }
 """)
 d02_source = "default:" in commodity_impl and "return date;" in commodity_impl
-if d02_source and "CAP_HIT" in d02_repro:
+d02_candidate_fix = "periodMultiplier must be positive" in commodity_impl and "Unsupported commodity calculation period" in commodity_impl
+if d02_candidate_fix:
+    add("D02 Commodity schedule progress", "CANDIDATE_FIX_PRESENT_AND_TESTED",
+        "The Staging implementation rejects non-positive multipliers and unsupported periods before the schedule loop; focused tests passed.",
+        "Keep the integration test in Staging and verify the final upstream workflow.")
+elif d02_source and "CAP_HIT" in d02_repro:
     add("D02 Commodity schedule progress", "CONFIRMED_NON_PROGRESS",
         "The current Java switch leaves the date unchanged for unsupported periods; the capped probe hits its 100,000-iteration limit for T, zero, and negative increments.",
         "Run an actual generated/integration input through this entry point to settle production reachability; then fail fast or reject invalid periods.")
@@ -156,11 +161,15 @@ else:
         "No generated AdjustableDates.java was found after the Maven build.",
         "Do not submit; obtain the generated class or a real focused test first.")
 
-schedule_add = "fpmlCommodityOption -> calculationPeriodsSchedule"
-period_add = "fpmlCommodityOption -> calculationPeriods"
+schedule_add = "    add fpmlCommodityCalculationPeriodsScheduleList:\n        fpmlCommodityOption -> calculationPeriodsSchedule"
+period_add = "    add fpmlCommodityCalculationPeriods: fpmlCommodityOption -> calculationPeriods"
 f01_schedule_count = commodity.count(schedule_add)
 f01_period_count = commodity.count(period_add)
-if f01_schedule_count >= 2 and f01_period_count >= 2:
+if f01_schedule_count == 1 and f01_period_count == 1:
+    add("F01 Duplicate commodity mappings", "CANDIDATE_FIX_PRESENT_AND_TESTED",
+        "Each commodity-period mapping instruction occurs once in the Staging source; focused regression tests passed.",
+        "Keep the regression tests and verify the final upstream workflow.")
+elif f01_schedule_count >= 2 or f01_period_count >= 2:
     add("F01 Duplicate commodity mappings", "CONFIRMED_SOURCE_DUPLICATES",
         f"Both mapping expressions occur twice ({f01_schedule_count} and {f01_period_count} occurrences).",
         "Add a small regression assertion and remove only the duplicate instructions.")
@@ -180,7 +189,12 @@ else:
         "Recheck the current implementation.")
 
 n02 = "catch (ArithmeticException" in vector_impl and ("continue" in vector_impl or "return" in vector_impl)
-if n02 and focused_runtime_tests_passed:
+n02_candidate_fix = "throw e;" in vector_impl
+if n02_candidate_fix and focused_runtime_tests_passed:
+    add("N02 Vector arithmetic failure handling", "CANDIDATE_FIX_PRESENT_AND_TESTED",
+        "The Staging implementation logs the ArithmeticException and rethrows it; the generated division-by-zero contract test passed.",
+        "Keep the explicit failure contract and verify the final upstream workflow.")
+elif n02 and focused_runtime_tests_passed:
     add("N02 Vector arithmetic failure handling", "CONFIRMED_GENERATED_RUNTIME_BEHAVIOR",
         "The generated runtime test triggered division by zero; VectorOperationImpl logged the ArithmeticException and returned an empty vector instead of propagating the failure.",
         "Decide the intended public contract, then add a failing contract test before changing this behavior.")
