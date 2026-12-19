@@ -33,18 +33,20 @@ jobs:
 
       - name: Checkout research harness
         uses: actions/checkout@v4
+        with:
+          path: r
 
       - name: Checkout pinned upstream CDM
         uses: actions/checkout@v4
         with:
           repository: finos/common-domain-model
           ref: ${{ inputs.upstream_sha }}
-          path: cdm
+          path: c
           fetch-depth: 1
           persist-credentials: false
 
       - name: Verify pinned upstream commit
-        working-directory: cdm
+        working-directory: c
         run: test "$(git rev-parse HEAD)" = "${{ inputs.upstream_sha }}"
 
       - name: Set up Java 21
@@ -53,14 +55,14 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
-          cache-dependency-path: cdm/**/pom.xml
+          cache-dependency-path: c/**/pom.xml
 
       - name: Run authoritative Maven test suite
-        working-directory: cdm
+        working-directory: c
         run: mvn -B -pl rosetta-source -am test
 
       - name: Run correctness probes
-        run: python scripts/cdm_correctness_matrix.py cdm
+        run: python r/scripts/cdm_correctness_matrix.py c
 
       - name: Publish matrix report
         if: always()
