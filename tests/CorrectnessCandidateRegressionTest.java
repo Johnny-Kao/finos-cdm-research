@@ -66,12 +66,11 @@ class CorrectnessCandidateRegressionTest extends AbstractFunctionTest {
     }
 
     @Test
-    void vectorDivisionByZeroCurrentlyDropsTheFailedElement() {
-        List<BigDecimal> result = vectorOperation.evaluate(
-                ArithmeticOperationEnum.DIVIDE,
-                Arrays.asList(BigDecimal.ONE),
-                Arrays.asList(BigDecimal.ZERO));
-
-        assertEquals(Arrays.asList(), result);
+    void vectorDivisionByZeroPropagatesFailure() {
+        org.junit.jupiter.api.Assertions.assertThrows(ArithmeticException.class, () ->
+                vectorOperation.evaluate(
+                        ArithmeticOperationEnum.DIVIDE,
+                        Arrays.asList(BigDecimal.ONE),
+                        Arrays.asList(BigDecimal.ZERO)));
     }
 }
