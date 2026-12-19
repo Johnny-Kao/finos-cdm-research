@@ -5,7 +5,9 @@ import cdm.base.datetime.AdjustableRelativeOrPeriodicDates;
 import cdm.base.datetime.BusinessDayAdjustments;
 import cdm.base.datetime.BusinessDayConventionEnum;
 import cdm.base.datetime.functions.ExpandMissingObservationDates;
+import cdm.base.math.ArithmeticOperationEnum;
 import cdm.base.math.functions.RepeatNumber;
+import cdm.base.math.functions.VectorOperation;
 import cdm.product.common.schedule.functions.AdjustableDateUtils;
 import com.rosetta.model.lib.records.Date;
 import org.finos.cdm.functions.AbstractFunctionTest;
@@ -28,6 +30,9 @@ class CorrectnessCandidateRegressionTest extends AbstractFunctionTest {
 
     @Inject
     private ExpandMissingObservationDates expandMissingObservationDates;
+
+    @Inject
+    private VectorOperation vectorOperation;
 
     @Test
     void repeatNumberHandlesLongInputWithoutStackOverflow() {
@@ -58,5 +63,15 @@ class CorrectnessCandidateRegressionTest extends AbstractFunctionTest {
                 .build();
 
         assertEquals(Arrays.asList(Date.of(2025, 1, 6)), AdjustableDateUtils.adjustDates(input));
+    }
+
+    @Test
+    void vectorDivisionByZeroCurrentlyDropsTheFailedElement() {
+        List<BigDecimal> result = vectorOperation.evaluate(
+                ArithmeticOperationEnum.DIVIDE,
+                Arrays.asList(BigDecimal.ONE),
+                Arrays.asList(BigDecimal.ZERO));
+
+        assertEquals(Arrays.asList(), result);
     }
 }
